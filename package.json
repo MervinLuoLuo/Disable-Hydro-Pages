@@ -1,7 +1,21 @@
 {
-  "name": "Hydro Plugin",
+  "name": "hydro-plugin-disable-pages",
+  "version": "0.1.0",
+  "description": "对普通用户关闭 Hydro OJ 的题库 / 训练 / 讨论 / 评测记录 / 排名等前端页面，并隐藏一言、推荐与导航入口",
+  "main": "index.ts",
+  "license": "MIT",
+  "keywords": [
+    "hydro",
+    "hydrooj",
+    "plugin",
+    "addon"
+  ],
   "packageManager": "yarn@4.14.1",
+  "scripts": {
+    "test": "yarn node --no-warnings --import ./test/register.mjs ./test/smoke.mjs"
+  },
   "devDependencies": {
-    "hydrooj": "^5.1.0"
+    "hydrooj": "^5.1.0",
+    "schemastery": "^3.18.0"
   }
 }

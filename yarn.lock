@@ -1255,14 +1255,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"Hydro Plugin@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "Hydro Plugin@workspace:."
-  dependencies:
-    hydrooj: "npm:^5.1.0"
-  languageName: unknown
-  linkType: soft
-
 "accepts@npm:^1.3.8":
   version: 1.3.8
   resolution: "accepts@npm:1.3.8"
@@ -2187,6 +2179,15 @@ __metadata:
   checksum: 10c0/6dd639f03434003577c62b27cafdb864784ef19b2de430d8ae2a1d45e31c4fd60719e5637b44db1a88a046934307da7089e03d6089ec3ddacc1189d8de8897d1
   languageName: node
   linkType: hard
+
+"hydro-plugin-disable-pages@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "hydro-plugin-disable-pages@workspace:."
+  dependencies:
+    hydrooj: "npm:^5.1.0"
+    schemastery: "npm:^3.18.0"
+  languageName: unknown
+  linkType: soft
 
 "hydrooj@npm:^5.1.0":
   version: 5.1.0
