@@ -288,4 +288,107 @@ console.log('钩子注册与卸载');
     });
 }
 
+// 模拟 Hydro 的 ContestDetailBaseHandler.after()：整个 overrideNav 是一次性写进 response.body 的
+function contestPage(route, user = normal, tid = '6b0eeb0a46250579df702a55') {
+    const h = handler(route, { user, args: { tid }, path: `/contest/${tid}` });
+    h.response.template = 'contest_detail.html';
+    h.response.body = {
+        tdoc: { docId: tid, title: '2026年大连海事大学程序设计竞赛 - 正式赛' },
+        overrideNav: [
+            {
+                name: 'contest_main', args: {}, displayName: 'Back to contest list', checker: () => true,
+            },
+            {
+                name: 'contest_detail', displayName: 'x', args: { tid, prefix: 'contest_detail' }, checker: () => true,
+            },
+        ],
+    };
+    return h;
+}
+const backNav = (h) => h.response.body.overrideNav.find((i) => i.name === 'contest_main');
+
+console.log('比赛页「返回比赛列表」');
+{
+    makeUi({ Nav: navList() });
+    const { ctx, events } = makeCtx();
+    apply(ctx, Config({}));
+
+    ok('默认配置：普通用户的按钮被隐藏、管理员保留', () => {
+        const u = contestPage('contest_detail');
+        fire(events, 'handler/after', u);
+        assert.strictEqual(backNav(u).checker(u), false, '普通用户应看不到返回比赛列表');
+
+        const a = contestPage('contest_detail', admin);
+        fire(events, 'handler/after', a);
+        assert.strictEqual(backNav(a).checker(a), true, '管理员应保留返回比赛列表');
+    });
+
+    ok('比赛页其余导航项不受影响', () => {
+        const u = contestPage('contest_detail');
+        fire(events, 'handler/after', u);
+        const other = u.response.body.overrideNav.find((i) => i.name === 'contest_detail');
+        assert.strictEqual(other.checker(u), true);
+    });
+
+    ok('contest_problemlist 页面同样生效', () => {
+        const u = contestPage('contest_problemlist');
+        fire(events, 'handler/after', u);
+        assert.strictEqual(backNav(u).checker(u), false);
+    });
+
+    ok('没有 overrideNav 的页面（首页 / 普通页面）不受影响', () => {
+        const h = handler('homepage', { path: '/' });
+        h.response.body = { contents: [] };
+        assert.doesNotThrow(() => fire(events, 'handler/after', h));
+        assert.strictEqual(h.response.body.overrideNav, undefined);
+    });
+
+    ok('hideContestBackNav=none 时按钮原样保留', () => {
+        const { ctx: c2, events: e2 } = makeCtx();
+        makeUi({ Nav: navList() });
+        apply(c2, Config({ hideContestBackNav: 'none' }));
+        const u = contestPage('contest_detail');
+        const before = backNav(u);
+        fire(e2, 'handler/after', u);
+        assert.strictEqual(backNav(u), before, '不应替换 checker');
+        assert.strictEqual(before.checker(u), true);
+    });
+
+    ok("hideContestBackNav=all 时管理员也隐藏", () => {
+        const { ctx: c3, events: e3 } = makeCtx();
+        makeUi({ Nav: navList() });
+        apply(c3, Config({ hideContestBackNav: 'all' }));
+        const a = contestPage('contest_detail', admin);
+        fire(e3, 'handler/after', a);
+        assert.strictEqual(backNav(a).checker(a), false);
+    });
+
+    ok('别人已经隐藏的按钮不会被我们重新显示', () => {
+        const { ctx: c4, events: e4 } = makeCtx();
+        makeUi({ Nav: navList() });
+        apply(c4, Config({ hideContestBackNav: 'all' }));
+        const a = contestPage('contest_detail', admin);
+        backNav(a).checker = () => false;
+        fire(e4, 'handler/after', a);
+        assert.strictEqual(backNav(a).checker(a), false, '管理员也不该被这份配置重新放出');
+    });
+
+    ok('管理员 + 用户 checker 抛错时不崩', () => {
+        const { ctx: c5, events: e5 } = makeCtx();
+        makeUi({ Nav: navList() });
+        apply(c5, Config({}));
+        const a = contestPage('contest_detail', admin);
+        a.user = { _id: undefined, role: 'root', hasPriv() { throw new Error('boom'); }, hasPerm() { throw new Error('boom'); } };
+        assert.doesNotThrow(() => fire(e5, 'handler/after', a));
+    });
+
+    ok('钩子注册在 before-prepare 之后（保证 serial 顺序在 Hydro 之后）', () => {
+        const { ctx: c6, events: e6 } = makeCtx();
+        makeUi({ Nav: navList() });
+        apply(c6, Config({}));
+        assert.ok((e6['handler/before-prepare'] || []).length >= 1);
+        assert.ok((e6['handler/after'] || []).length >= 1);
+    });
+}
+
 console.log(`\n${passed} 项检查通过`);

@@ -82,6 +82,10 @@ export const Config = Schema.object({
     extraHomepageSections: Schema.array(Schema.string()).default([])
         .description('额外要从首页移除的卡片键名（对应 hydrooj.homepage 配置里的键，如 suggestion）。'),
 
+    hideContestBackNav: Schema.string().default('user')
+        .description('比赛页面顶部导航里的「返回比赛列表」按钮（contest 路由的 overrideNav）隐藏给谁：all（所有用户，含管理员）'
+            + ' / user（仅普通用户，默认） / none（不隐藏）。'),
+
     exemptPrivs: Schema.array(Schema.string()).default(['PRIV_EDIT_SYSTEM', 'PRIV_MANAGE_ALL_DOMAIN'])
         .description('不受限制的系统权限名（PRIV_*），如 PRIV_EDIT_SYSTEM。'),
 
@@ -257,6 +261,7 @@ function buildExempt(config: ConfigType) {
 interface Resolved {
     enabled: boolean;
     hideNav: boolean;
+    hideContestBackNav: 'none' | 'user' | 'all';
     hideHomepage: boolean;
     mode: '404' | 'redirect';
     redirectTo: string;
@@ -301,6 +306,8 @@ function resolveConfig(config: ConfigType): Resolved {
     return {
         enabled: !!config.enabled,
         hideNav: !!config.hideNav,
+        hideContestBackNav: (['none', 'user', 'all'].includes(String(config.hideContestBackNav))
+            ? config.hideContestBackNav : 'user') as 'none' | 'user' | 'all',
         hideHomepage: !!config.hideHomepageSections,
         mode: config.mode === 'redirect' ? 'redirect' : '404',
         redirectTo: config.redirectTo || '/',
@@ -357,6 +364,34 @@ function filterHomepage(contents: any[], hiddenKeys: Set<string>): boolean {
         }
     }
     return true;
+}
+
+/**
+ * 比赛页顶部导航由 Handler 在响应里塞 overrideNav（而不是 ui.inject），其中第一项就是
+ * 「返回比赛列表」。它是每次请求新建的普通数组，改 checker 即可生效——但必须用一份快照，
+ * 因为 `args` 会被 nav.html 的 url() 原地修改（塞进 query/prefix），复用原对象会互相污染。
+ * `visible(user)` 返回 true 表示这个用户仍然显示按钮。
+ */
+function hideContestBackNav(h: any, visible: (user: any) => boolean): boolean {
+    const nav = h?.response?.body?.overrideNav;
+    if (!Array.isArray(nav)) return false;
+    let changed = false;
+    for (const item of nav) {
+        if (!item || item.name !== 'contest_main') continue;
+        const original = typeof item.checker === 'function' ? item.checker : null;
+        item.checker = (x: any) => {
+            try {
+                // 原 checker 本来就不让这个人看（例如别的插件已经隐藏）→ 继续不给看
+                if (original && !original.call(item, x)) return false;
+                return !!x?.user && visible(x.user);
+            } catch (e) {
+                return true; // 出错时宁可显示，也不要把管理员卡死在比赛页里
+            }
+        };
+        item.args = { ...(item.args || {}) };
+        changed = true;
+    }
+    return changed;
 }
 
 // ---------------------------------------------------------------------------
@@ -460,6 +495,19 @@ export function apply(ctx: Context, config: ConfigType) {
         if (!Array.isArray(contents)) return;
         filterHomepage(contents, resolved.homepageKeys);
     });
+
+    // 4) 比赛页顶部导航的「返回比赛列表」
+    //    Hydro 的 ContestDetailBaseHandler.after() 会把整个 overrideNav 写进 response.body，
+    //    所以必须在自己的 handler/after 里改（挂在 handler/before 会被覆盖）。
+    //    cordis 的 serial 按注册顺序同步执行，本监听器是在 Hydro 注册路由之后才注册的，
+    //    因此一定排在它后面；这里返回 undefined 不会中断后续监听器。
+    if (resolved.hideContestBackNav !== 'none') {
+        // 'user'：普通用户隐藏、管理员保留；'all'：所有人（含管理员）都隐藏
+        const visible = resolved.hideContestBackNav === 'all' ? () => false : resolved.isExempt;
+        ctx.on('handler/after', (h: any) => {
+            hideContestBackNav(h, visible);
+        });
+    }
 
     ctx.effect(() => () => {
         restoreAllNodes();
